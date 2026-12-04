@@ -56,10 +56,10 @@ export const renderExtras = {
       ${minus('Обязательные траты без даты', p.reserveTotal, b.spread)}
       ${minus('Отложить в копилку на аренду', p.transferNow, b.transfer)}
       ${minus('Отложить на следующий месяц', p.reserveNextPeriod, b.next)}
-      ${Math.abs(later) >= 1 ? detail('Будущие доходы месяца за вычетом их платежей', signed(later), b.future) : ''}
+      ${b.future?.length || Math.abs(later) >= 1 ? detail('Будущие поступления и платежи', later === 0 ? money(0) : signed(later), b.future) : ''}
       ${line('Остаётся на жизнь', money(p.cycleTotal))}
       ${p.freeToday > 0 ? line('Восстанавливаем сумму до сегодняшних трат', `+${money(p.freeToday)}`) : ''}
-      ${line('Дней впереди', p.cycleDays)}
+      ${line(p.budgetThrough ? `Дней в расчёте по ${isoStr(p.budgetThrough)} включительно` : 'Дней в расчёте', p.cycleDays)}
       ${line('На один день', money(p.dayBudget))}
       ${line('Уже потрачено сегодня из лимита', money(p.freeToday))}
       ${line('Сегодня ещё можно', money(p.leftToday), p.leftToday <= 0 ? 'neg' : 'pos')}

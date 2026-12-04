@@ -32,6 +32,31 @@ test('период идёт до следующего дохода через г
   assert.equal(p.gaps.length, 0);
 });
 
+test('если зарплата на границе цикла уже пришла, лимит учитывает дни после аванса', () => {
+  const dec4 = at(2026, 11, 4);
+  const data = normalize({
+    balance: { amount: 125192, ts: dec4.ts },
+    items: [
+      { id: 'sal', type: 'income', amount: 102600, day: 5, name: 'Зарплата' },
+      { id: 'adv', type: 'income', amount: 17400, day: 20, name: 'Аванс' },
+      { id: 'early', type: 'bill', amount: 14091, day: 10, name: 'Платёж до аванса', once: '2026-12' },
+      { id: 'late', type: 'bill', amount: 17400, day: 27, name: 'Платёж после аванса', once: '2026-12' },
+      { id: 'transport', type: 'bill', spread: true, day: null, amount: 6200, name: 'Транспорт', once: '2026-12' },
+    ],
+    done: { 'sal:20261205': { ts: dec4.ts, amount: 102600 } },
+  });
+  const p = computePeriod(data, dec4);
+  assert.equal(p.nextIncome.name, 'Аванс');
+  assert.equal(p.days, 16);
+  assert.equal(p.cycleDays, 32);
+  assert.equal(p.budgetThrough, dn(2027, 0, 4));
+  assert.equal(p.inCycle[0].incomeSum, 17400);
+  assert.equal(p.cycleTotal, 125192 - 14091 - 6200, 'зарплата уже в остатке, аванс покрывает платёж, транспорт учтён один раз');
+  assert.equal(p.leftToday, r2(p.cycleTotal / 32));
+  delete data.done['sal:20261205'];
+  assert.equal(computePeriod(data, dec4).cycleDays, 1, 'зарплата ещё ожидается, сейчас надо дожить до неё');
+});
+
 test('будущий доход не входит в лимит', () => {
   const p = computePeriod(base({ balance: { amount: 5000, ts: today.ts - 1000 } }), today);
   assert.equal(p.pool, 5000 - 25700);
