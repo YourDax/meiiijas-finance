@@ -4,6 +4,7 @@ import { $, tz, esc, money, isoStr, ymLabel, ymGen, catIcon, catTitle, thisMonth
 import { btn } from './ui.js';
 import { compareSpends } from '../stats.js';
 import { historyTab } from './history.js';
+import { currentTheme } from './themes.js';
 
 // ---------- вкладки ----------
 export const TABS = [['home', '🏠', 'Главная'], ['history', '🧾', 'История'], ['plan', '📅', 'План'], ['goals', '🎯', 'Цели'], ['reserve', '🏦', 'Счета'], ['more', '⚙️', 'Ещё']];
@@ -56,6 +57,7 @@ export function homeTab() {
     ${onboarding}
     ${gaps}
     <div class="card hero">
+      <span class="theme-hero-motif" aria-hidden="true">${currentTheme().motifs?.[0] ?? ''}</span>
       <div class="small muted">Сегодня ещё можно потратить <button class="q" data-act="explain-limit" aria-label="Как считается эта сумма">?</button></div>
       <div class="big ${left <= 0 ? 'neg' : ''}">${money(left)}</div>
       <div class="bar ${p.freeToday > p.dayBudget ? 'over' : ''}"><i style="width:${p.dayBudget > 0 ? Math.min(100, Math.round(p.freeToday / p.dayBudget * 100)) : 0}%"></i></div>
@@ -273,6 +275,7 @@ export function moreTab() {
       ${row('🕘', 'История изменений', `${s.log.length ? s.log.length + ' последних записей' : 'пока пусто'}`, 'log')}
     </div>
     <h2>Настройки</h2><div class="list">
+      ${row('🎨', 'Темы', `<span id="current-theme">${currentTheme().name}</span>`, 'themes')}
       ${row('☀️', 'Сообщение каждое утро', s.settings.digest ? 'включено' : 'выключено', 'digest')}
       ${row('📆', 'С какого числа считать месяц', s.settings.cycleAnchor ? `с ${s.settings.cycleAnchor}-го числа` : 'автоматически, от зарплаты', 'cycle')}
     </div>

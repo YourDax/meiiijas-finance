@@ -5,6 +5,7 @@ import { closeSheet, sheet, btn } from './ui.js';
 import { render } from './tabs.js';
 import { historyList } from './history.js';
 import { H, deleteSpendWithUndo } from './handlers.js';
+import { applyTheme } from './themes.js';
 
 hooks.render = render;
 hooks.load = (...a) => load(...a);
@@ -123,16 +124,7 @@ async function load() {
   } finally { document.body.classList.remove('spin'); }
 }
 
-// Цвета статусов зависят от светлой/тёмной темы Telegram
-const applyTheme = () => {
-  document.documentElement.dataset.theme = tgw?.colorScheme ?? '';
-  const color = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  try { tgw?.setHeaderColor?.(color('--page')); tgw?.setBackgroundColor?.(color('--page')); tgw?.setBottomBarColor?.(color('--bg')); } catch { /* старые клиенты */ }
-};
-
 async function boot() {
-  applyTheme();
-  try { tgw?.onEvent?.('themeChanged', applyTheme); } catch { /* старые клиенты */ }
   if (!tgw?.initData) {
     $('#app').innerHTML = '<div class="card center"><p class="mid">📱 Открой из Telegram</p><p class="muted">Это мини-приложение бота. Отправь боту команду /app и нажми кнопку.</p></div>';
     return;
@@ -155,4 +147,6 @@ async function boot() {
 }
 
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S.state && !$('#ov')) load(); });
+applyTheme();
+try { tgw?.onEvent?.('themeChanged', applyTheme); } catch { /* старые клиенты */ }
 boot();

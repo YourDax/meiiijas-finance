@@ -6,6 +6,7 @@ import { closeSheet, sheet, val, field, buttons, btn, infoSheet } from './ui.js'
 import { whenText, render, curBalance } from './tabs.js';
 import { historyList } from './history.js';
 import { itemForm, bindItemForm, confirmSheet, leftoverSheet } from './forms.js';
+import { currentTheme, selectTheme, themeOptions } from './themes.js';
 
 const monthEvent = (key) => [...(S.state.monthPlan?.incomes ?? []), ...(S.state.monthPlan?.bills ?? [])].find((o) => o.key === key);
 const payment = (key) => monthEvent(key) ?? S.state.payments.find((o) => o.key === key) ?? S.state.period.pending.find((o) => o.key === key);
@@ -67,6 +68,21 @@ function monthBlock(it, key) {
 export const H = {
   close: () => closeSheet(),
   ...renderExtras,
+
+  themes() {
+    const sh = sheet('Темы', themeOptions());
+    const heading = sh.querySelector('h3');
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+  },
+  'select-theme'({ theme }, button) {
+    if (!selectTheme(theme)) return;
+    for (const option of button.closest('.theme-picker').querySelectorAll('[data-theme]')) {
+      option.setAttribute('aria-pressed', String(option === button));
+    }
+    const name = $('#current-theme');
+    if (name) name.textContent = currentTheme().name;
+  },
 
   'export-csv'(d = {}) {
     if (d.history) {
