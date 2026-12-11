@@ -8,7 +8,7 @@ import { historyList } from './history.js';
 import { itemForm, bindItemForm, confirmSheet, leftoverSheet } from './forms.js';
 
 const monthEvent = (key) => [...(S.state.monthPlan?.incomes ?? []), ...(S.state.monthPlan?.bills ?? [])].find((o) => o.key === key);
-const payment = (key) => monthEvent(key) ?? S.state.payments.find((o) => o.key === key);
+const payment = (key) => monthEvent(key) ?? S.state.payments.find((o) => o.key === key) ?? S.state.period.pending.find((o) => o.key === key);
 
 function shiftMonth(ym, step) {
   const [year, month] = ym.split('-').map(Number);
@@ -130,7 +130,15 @@ export const H = {
   async 'undo-last'() { if (!(await ask('Отменить последнюю записанную вручную трату?'))) return; const r = await act('spend_undo'); if (r?.undone) toast(`Отменено: ${money(r.undone.amount)} ${r.undone.name ?? ''}`); },
 
   async occ(d) {
-    const r = await act('occ', { key: d.key, skip: !!d.skip, amount: d.amount ? Number(d.amount) : undefined });
+    const o = payment(d.key);
+    if (!d.skip && !d.balanceChoice && o?.canMarkInBalance) {
+      const amount = d.amount ? Number(d.amount) : o.amount;
+      const args = { key: d.key, ...(d.amount ? { amount } : {}) };
+      sheet(`${o.name} · ${money(amount)}`, `<p>Эта оплата уже отражена в остатке на карте?</p>
+        ${buttons(btn('Да, только отметить', 'occ-balance-choice', { ...args, 'balance-choice': 'included' }), btn(`Нет, списать ${money(amount)}`, 'occ-balance-choice', { ...args, 'balance-choice': 'deduct' }, 'ghost'))}`);
+      return;
+    }
+    const r = await act('occ', { key: d.key, skip: !!d.skip, amount: d.amount ? Number(d.amount) : undefined, alreadyInBalance: d.balanceChoice === 'included' });
     if (!r) return;
     if (r.transfer) {
       const t = r.transfer;
@@ -141,6 +149,7 @@ export const H = {
     } else if (r.leftover) leftoverSheet(r.leftover);
     else toast(d.skip ? 'Отмечено: не было' : occToast(r.occ), false, { label: 'Отменить', run: () => act('occ_undo', { key: d.key }) });
   },
+  'occ-balance-choice'(d) { closeSheet(); return H.occ(d); },
   // Дата пункта раньше заданного остатка: сумма считается уже учтённой, поэтому списываем только после подтверждения
   'occ-auto'(d) {
     const o = payment(d.key);

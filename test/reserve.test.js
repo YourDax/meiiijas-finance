@@ -123,7 +123,7 @@ test('оплата аренды из резерва списывает резе�
     reserve: { amount: 46000, ts: today.ts - 86400000 * 2, history: [] },
   }), today);
   const before = computePeriod(h.db.get(1), today);
-  assert.deepEqual(before.pending.map((o) => o.name).sort(), ['Аренда', 'Интернет', 'Коммунальные услуги']);
+  assert.deepEqual(before.pending.map((o) => o.name).sort(), ['Аренда', 'Интернет', 'Коммунальные услуги', 'Подписка']);
   assert.equal(before.transferNow, 0);
   for (const id of ['rent', 'net', 'com']) await h.press(`cf:${id}:20261027`);
   const d = h.db.get(1);

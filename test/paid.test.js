@@ -177,11 +177,25 @@ test('план: платёж после ближайшего дохода, оп�
   const b = budget();
   b.step('item_add', { type: 'bill', amount: 7000, name: 'Страховка', day: 25 });
   const before = computePeriod(normalize(b.data), today);
-  const r = b.step('occ', { key: keyOf(b.data, 'Страховка') });
+  const key = buildState(b.data, today, ctx).monthPlan.bills.find((o) => o.name === 'Страховка').key;
+  const r = b.step('occ', { key });
   const after = computePeriod(normalize(r), today);
   assert.equal(after.now, before.now - 7000);
   assert.equal(before.nextPeriod.dueSum, 12000, 'до отметки: страховка 7000 + кредит 5000 в следующем периоде');
   assert.equal(after.nextPeriod.dueSum, 5000, 'после отметки страховки там нет');
+});
+
+test('оплаченный до обновления остатка платёж можно закрыть без повторного списания', () => {
+  const b = budget();
+  b.step('item_add', { type: 'bill', amount: 2100, name: 'Маникюр', day: 8 });
+  const state = buildState(b.data, today, ctx);
+  const key = state.monthPlan.bills.find((o) => o.name === 'Маникюр').key;
+  assert.ok(dashMarkup(b.data, today).inline_keyboard.flat().some((btn) => btn.callback_data === `cb:${key}`));
+  const r = b.step('occ', { key, alreadyInBalance: true });
+  const after = buildState(r, today, ctx);
+  assert.equal(after.cardBalance, state.cardBalance);
+  assert.equal(after.period.dueSum, state.period.dueSum - 2100);
+  assert.equal(after.monthPlan.bills.find((o) => o.key === key).status, 'done');
 });
 
 test('план: статья без даты оплачивается одной кнопкой, баланс уменьшается, отмена возвращает', () => {

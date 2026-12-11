@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computePeriod, confirmOccurrence, occurrences, dn } from '../lib/period.js';
+import { computePeriod, confirmOccurrence, unconfirmOccurrence, occurrences, dn } from '../lib/period.js';
+import { buildState } from '../lib/app.js';
 import { processUpdate } from '../lib/engine.js';
 import { normalize } from '../lib/bot.js';
 import { formatPlanFull as formatPlan } from '../lib/format.js';
@@ -65,13 +66,47 @@ test('будущий доход не входит в лимит', () => {
   assert.equal(p.gaps[0].occ.name, 'Аренда');
 });
 
-test('события не позже даты задания остатка уже учтены, позже — ждут подтверждения', () => {
+test('доходы не позже даты задания остатка уже учтены, позже — ждут подтверждения', () => {
   const d = base({ balance: { amount: 30000, ts: new Date(2026, 9, 20, 8).getTime() } });
   assert.equal(computePeriod(d, today).pending.length, 0);
   const d2 = base({ balance: { amount: 30000, ts: new Date(2026, 9, 18, 8).getTime() } });
   const p = computePeriod(d2, today);
   assert.deepEqual(p.pending.map((o) => o.name), ['Зарплата']);
   assert.equal(p.now, 30000);
+});
+
+test('обновление остатка сохраняет в лимите все неподтверждённые платежи текущего цикла', () => {
+  const dec28 = at(2026, 11, 28);
+  const d = normalize({
+    balance: { amount: 56000, ts: dec28.ts },
+    items: [
+      { id: 'sal', type: 'income', amount: 80000, day: 5, name: 'Зарплата' },
+      { id: 'beauty', type: 'bill', amount: 2100, day: 8, name: 'Маникюр' },
+      { id: 'gym', type: 'bill', amount: 900, day: 28, name: 'Зал' },
+      { id: 'boosty', type: 'bill', amount: 200, day: 6, name: 'Подписка' },
+      { id: 'saving', type: 'bill', amount: 6000, day: 5, name: 'Накопления', skippedMonths: { '2026-12': true } },
+    ],
+    done: { 'boosty:20261206': { ts: at(2026, 11, 6).ts, amount: 200 } },
+  });
+
+  const state = buildState(d, dec28);
+  assert.equal(state.period.now, 56000);
+  assert.equal(state.period.cycleTotal, 53000);
+  assert.deepEqual(state.period.breakdown.due.map(({ name, amount }) => [name, amount]), [['Маникюр', -2100], ['Зал', -900]]);
+  const beauty = state.monthPlan.bills.find((o) => o.id === 'beauty');
+  assert.equal(beauty.status, 'open');
+  assert.equal(beauty.canMarkInBalance, true);
+
+  confirmOccurrence(d, beauty.key, dec28, false, null, true);
+  assert.equal(d.balance.amount, 56000);
+  assert.equal(computePeriod(d, dec28).cycleTotal, 55100);
+  unconfirmOccurrence(d, beauty.key, dec28);
+  assert.equal(d.balance.amount, 56000);
+  assert.equal(computePeriod(d, dec28).cycleTotal, 53000);
+
+  confirmOccurrence(d, beauty.key, dec28);
+  assert.equal(d.balance.amount, 53900);
+  assert.equal(computePeriod(d, dec28).cycleTotal, 53000);
 });
 
 test('«Пришло» увеличивает остаток один раз и убирает ожидание', () => {
