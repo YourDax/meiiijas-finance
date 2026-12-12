@@ -51,6 +51,27 @@ test('история включает подтверждённый доход, �
   assert.equal(buildState(act(edited, 'occ_undo', { key }).data, now).cardBalance, 950);
 });
 
+test('редактирование и отмена оплаты учитывают время сверки остатка копилки', () => {
+  const reserve = act(null, 'reserve_set', { amount: 10000 }).data;
+  const plan = act(reserve, 'item_add', { type: 'bill', amount: 5000, name: 'Интернет', day: now.d }).data;
+  const key = buildState(plan, now).payments.find((o) => o.name === 'Интернет').key;
+  const paid = act(plan, 'occ', { key }).data;
+  assert.equal(paid.reserve.amount, 5000);
+
+  const edited = act(paid, 'occ_edit_amount', { key, amount: 4500 }).data;
+  assert.equal(edited.reserve.amount, 5500);
+  assert.equal(act(edited, 'occ_undo', { key }).data.reserve.amount, 10000);
+
+  const tomorrow = nowInTz(tz, new Date('2026-11-24T12:00:00Z'));
+  const recounted = runAction(paid, tomorrow, { tz }, 'reserve_set', { amount: 5000 }).data;
+  const corrected = runAction(recounted, tomorrow, { tz }, 'occ_edit_amount', { key, amount: 4500 }).data;
+  assert.equal(corrected.reserve.amount, 5000);
+  assert.equal(buildState(corrected, tomorrow).confirmedHistory[0].amount, 4500);
+  const undone = runAction(corrected, tomorrow, { tz }, 'occ_undo', { key }).data;
+  assert.equal(undone.reserve.amount, 5000);
+  assert.equal(undone.done[key], undefined);
+});
+
 test('все поля траты сохраняются вместе, а ошибка привязки оставляет исходную запись', () => {
   const { data, result } = act(null, 'spend_add', { amount: 50, name: 'Кофе' });
   const fields = { id: result.id, amount: 70, name: 'Обед', cat: 'cafe', date: '2026-11-22' };

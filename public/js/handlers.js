@@ -1,5 +1,5 @@
 // Обработчики действий (data-act).
-import { S, store, api, act, hooks } from './state.js';
+import { S, store, api, act, hooks, refreshState } from './state.js';
 import { $, esc, money, isoStr, dayKey, timeStr, dayLabel, catTitle, thisMonth, ymLabel, parseAmt, setInfo, haptic, toast, ask } from './util.js';
 import { renderExtras } from './extras.js';
 import { closeSheet, sheet, val, field, buttons, btn, infoSheet } from './ui.js';
@@ -340,14 +340,11 @@ export const H = {
     if (!/^20\d\d-(0[1-9]|1[0-2])$/.test(month)) return;
     const id = ++monthRequest;
     const chatId = S.chatId;
+    const isCurrent = () => id === monthRequest && chatId === S.chatId;
     try {
-      const j = await api('state', {}, chatId, month);
-      if (id !== monthRequest || chatId !== S.chatId) return;
-      S.planMonth = month;
-      S.state = j.state;
-      render();
+      if (await refreshState(month, isCurrent)) render();
     } catch (error) {
-      if (id === monthRequest && chatId === S.chatId) { render(); toast(error.message, true); }
+      if (isCurrent()) { render(); toast(error.message, true); }
     }
   },
   'plan-entry'(d) {

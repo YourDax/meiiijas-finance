@@ -8,6 +8,7 @@ export const store = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
   set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* без хранилища работаем как обычно */ } },
 };
+const pendingActions = new Set();
 
 // ---------- запросы ----------
 export async function api(action, payload = {}, chatId = S.chatId, planMonth = S.planMonth) {
@@ -20,11 +21,32 @@ export async function api(action, payload = {}, chatId = S.chatId, planMonth = S
   return j;
 }
 
+// Если за время чтения бюджет обновился, запрашиваем выбранный месяц заново.
+export async function refreshState(planMonth, isCurrent) {
+  const chatId = S.chatId;
+  const current = () => chatId === S.chatId && isCurrent();
+  while (current()) {
+    const previous = S.state;
+    const j = await api('state', {}, chatId, planMonth);
+    if (pendingActions.size) await Promise.allSettled(pendingActions);
+    if (!current()) return false;
+    if (S.state !== previous || pendingActions.size) continue;
+    S.state = j.state;
+    S.planMonth = planMonth;
+    return true;
+  }
+  return false;
+}
+
 // Действие, меняющее данные: обновляет состояние и экран. Возвращает result или null при ошибке
 export async function act(action, payload = {}, { silent = false } = {}) {
   document.body.classList.add('spin');
+  const chatId = S.chatId;
+  const request = api(action, payload);
+  pendingActions.add(request);
   try {
-    const j = await api(action, payload);
+    const j = await request;
+    if (chatId !== S.chatId) return null;
     S.state = j.state;
     hooks.render();
     if (!silent) haptic('success');
@@ -33,6 +55,7 @@ export async function act(action, payload = {}, { silent = false } = {}) {
     toast(e.message, true); haptic('error');
     return null;
   } finally {
+    pendingActions.delete(request);
     document.body.classList.remove('spin');
   }
 }

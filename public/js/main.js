@@ -1,5 +1,5 @@
 // Запуск: слушатели событий, импорт PDF, выбор бюджета.
-import { tgw, S, store, api, act, hooks } from './state.js';
+import { tgw, S, store, api, act, hooks, refreshState } from './state.js';
 import { $, esc, money, dayKey, dayLabel, catIcon, setInfo, toast } from './util.js';
 import { closeSheet, sheet, btn } from './ui.js';
 import { render } from './tabs.js';
@@ -104,6 +104,9 @@ const cacheKey = () => `state:${S.chatId}`;
 const skeleton = () => { $('#app').innerHTML = '<div class="card sk"></div><div class="card sk tall"></div><div class="card sk"></div>'; };
 
 async function load() {
+  const chatId = S.chatId;
+  const month = S.planMonth;
+  const isCurrent = () => chatId === S.chatId && month === S.planMonth;
   if (!S.state) {
     try {
       const cached = JSON.parse(store.get(cacheKey()) ?? 'null');
@@ -113,11 +116,12 @@ async function load() {
   }
   document.body.classList.add('spin');
   try {
-    const j = await api('state');
-    S.state = j.state; S.chatId = j.chatId;
-    store.set(cacheKey(), JSON.stringify(j.state));
-    render();
+    if (await refreshState(month, isCurrent)) {
+      store.set(cacheKey(), JSON.stringify(S.state));
+      render();
+    }
   } catch (e) {
+    if (!isCurrent()) return;
     $('#app').innerHTML = `<p class="center pad">${esc(e.message)}</p><p class="center"><button data-act="retry">Повторить</button></p>`;
     hooks.boot = boot;
     H.retry = () => boot();
