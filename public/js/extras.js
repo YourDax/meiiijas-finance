@@ -61,7 +61,7 @@ export const renderExtras = {
       ${p.freeToday > 0 ? line('Восстанавливаем сумму до сегодняшних трат', `+${money(p.freeToday)}`) : ''}
       ${line(p.budgetThrough ? `Дней в расчёте по ${isoStr(p.budgetThrough)} включительно` : 'Дней в расчёте', p.cycleDays)}
       ${line('На один день', money(p.dayBudget))}
-      ${line('Уже потрачено сегодня из лимита', money(p.freeToday))}
+      ${detail('Уже потрачено сегодня из лимита', money(p.freeToday), b.todaySpends)}
       ${line('Сегодня ещё можно', money(p.leftToday), p.leftToday <= 0 ? 'neg' : 'pos')}
       ${p.afterOverspend?.days > 0 ? `<div class="overspend-forecast">
         ${line('Остаток на следующие дни', money(Math.max(0, p.cycleTotal)))}

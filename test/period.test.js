@@ -5,7 +5,7 @@ import { buildState } from '../lib/app.js';
 import { processUpdate } from '../lib/engine.js';
 import { normalize } from '../lib/bot.js';
 import { formatPlanFull as formatPlan } from '../lib/format.js';
-import { formatDigest } from '../lib/digest.js';
+import { formatDigest, overspendAlerts } from '../lib/digest.js';
 
 const at = (y, m, d, h = 12) => ({ y, m, d, ts: new Date(y, m, d, h).getTime(), dayStart: new Date(y, m, d).getTime(), monthStart: new Date(y, m, 1).getTime() });
 const today = at(2026, 9, 24); // 24 октября
@@ -184,6 +184,54 @@ test('«сегодня ещё» = дневной бюджет минус пот�
   const p1 = computePeriod(d, today);
   assert.equal(p1.dayBudget, p0.dayBudget);
   assert.equal(p1.leftToday, r2(p0.dayBudget - 150));
+});
+
+test('две поездки уменьшают дневной лимит только на сумму сверх остатка статьи', () => {
+  const d = base({
+    items: [{ id: 'trn', type: 'bill', amount: 3000, spread: true, cat: 'transport', name: 'Транспорт' }],
+    spends: [{ id: 'old', amount: 2000, cat: 'transport', ts: today.ts - 86400000 }],
+  });
+  const before = computePeriod(d, today);
+  d.spends.push({ id: 'taxi1', amount: 836, cat: 'transport', ts: today.ts - 100 });
+  assert.equal(computePeriod(d, today).freeToday, 0);
+  d.spends.push({ id: 'taxi2', amount: 568, linkId: 'trn', ts: today.ts });
+  const after = computePeriod(d, today);
+  assert.equal(after.freeToday, 404);
+  assert.equal(after.leftToday, r2(before.leftToday - 404));
+  assert.equal(after.now, before.now - 1404);
+  assert.equal(after.spread[0].spent, 3404);
+  assert.equal(after.spread[0].remaining, 0);
+  assert.equal(computePeriod(d, at(2026, 9, 25)).freeToday, 0);
+
+  d.spends.push({ id: 'coffee', amount: 100, cat: 'cafe', ts: today.ts });
+  const { period } = buildState(d, today);
+  assert.equal(period.freeToday, 504);
+  assert.deepEqual(period.breakdown.todaySpends, [
+    { name: 'Транспорт', note: 'сверх плана', amount: -404 },
+    { name: 'Остальные траты', amount: -100 },
+  ]);
+});
+
+test('после исчерпания статьи транспорта обе поездки целиком входят в лимит дня', () => {
+  for (const formula of [undefined, { base: 3000, daily: 100, days: 'all' }]) {
+    const d = base({
+      balance: { amount: 10000, ts: today.dayStart },
+      items: [{ id: 'trn', type: 'bill', amount: 3000, spread: true, cat: 'transport', name: 'Транспорт', formula }],
+      spends: [{ id: 'old', amount: 7000, cat: 'transport', ts: today.ts - 86400000 }],
+    });
+    const before = structuredClone(d);
+    d.spends.push(
+      { id: 'taxi1', amount: 836, cat: 'transport', ts: today.ts },
+      { id: 'taxi2', amount: 568, cat: 'transport', ts: today.ts },
+    );
+    const after = computePeriod(d, today);
+    assert.equal(after.freeToday, 1404);
+    assert.equal(after.spread[0].remaining, 0);
+    assert.equal(after.dayBudget, computePeriod(before, today).dayBudget);
+    assert.equal(after.leftToday, 0);
+    assert.ok(after.afterOverspend);
+    assert.match(overspendAlerts(before, d, today).join('\n'), /Дневной лимит превышен/);
+  }
 });
 
 test('после перерасхода остаток делится на дни с завтрашнего дня', () => {
